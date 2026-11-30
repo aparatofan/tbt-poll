@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       TBT Poll
  * Description:       Polls for lessons, with live results. A vote is recorded in the TBT Notes activity log, so it shows in Results and earns Points.
- * Version:           0.2.0
+ * Version:           0.2.1
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            The Blue Tree
@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'TBTPL_VERSION', '0.2.0' );
+define( 'TBTPL_VERSION', '0.2.1' );
 define( 'TBTPL_DB_VERSION', '1' );
 define( 'TBTPL_FILE', __FILE__ );
 define( 'TBTPL_DIR', plugin_dir_path( __FILE__ ) );

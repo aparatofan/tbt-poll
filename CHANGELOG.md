@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 — Import fixes
+
+- Domain guess looks at every category of a lesson and all their ancestors, so Learning English lessons under `VIP` get `le` (and Personal Development `pd`) instead of `gi`.
+- Answers numbered `1.` `2)` `3:` lose their numbers when every answer of the question has one (`1–3 hours` style answers stay). A question starting with a letter (`A. Which…`) loses it too.
+
 ## 0.2.0 — Import old polls
 
 - **Polls → Import old polls** (administrators only): one screen with a **YOP Poll** and a **TS Poll** tab. A read-only scan lists every old poll a lesson uses, with its cleaned questions and answers, votes, lessons, a domain preset from the lesson's top-level category, and **Ready**, **Imported** or **Can't import: reason**.

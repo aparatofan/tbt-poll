@@ -60,13 +60,39 @@ class TBTPL_Import_Format {
 	}
 
 	/**
-	 * clean_text(), then strip_question_number().
+	 * Remove a leading number from every answer of a question, but only
+	 * when every answer has one ("1. ", "2) ", "3: "). If even one answer
+	 * has none, nothing is removed, so "1–3 hours" style answers stay.
+	 *
+	 * @param string[] $answers Answers of one question.
+	 * @return string[]
+	 */
+	public static function strip_answer_numbers( array $answers ): array {
+		$re = '/^\s*\d{1,2}\s*[.):]\s+/u';
+		if ( ! $answers ) {
+			return $answers;
+		}
+		foreach ( $answers as $answer ) {
+			if ( ! preg_match( $re, (string) $answer ) ) {
+				return $answers;
+			}
+		}
+		$out = array();
+		foreach ( $answers as $key => $answer ) {
+			$out[ $key ] = trim( (string) preg_replace( $re, '', (string) $answer ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * clean_text(), strip_question_number(), then a leading letter
+	 * ("A. Which example…"), by the same rule as answers.
 	 *
 	 * @param string $q Raw question.
 	 * @return string
 	 */
 	public static function clean_question( string $q ): string {
-		return trim( self::strip_question_number( self::clean_text( $q ) ) );
+		return trim( self::strip_answer_letter( self::strip_question_number( self::clean_text( $q ) ) ) );
 	}
 
 	/**
@@ -254,14 +280,15 @@ class TBTPL_Import_Format {
 	}
 
 	/**
-	 * The domain a category path suggests.
+	 * The domain a lesson's categories suggest, from every category's
+	 * ancestor chain (names or slugs), e.g. "VIP>LEARNING ENGLISH>Business
+	 * English". Any "personal" → pd; else any "english" → le; else gi.
 	 *
-	 * @param string $slug Top-level category slug.
-	 * @param string $name Top-level category name.
+	 * @param string[] $paths Ancestor chains.
 	 * @return string pd, le or gi.
 	 */
-	public static function domain_for( string $slug, string $name ): string {
-		$hay = strtolower( $slug . ' ' . $name );
+	public static function domain_from_paths( array $paths ): string {
+		$hay = strtolower( implode( "\n", array_map( 'strval', $paths ) ) );
 		if ( false !== strpos( $hay, 'personal' ) ) {
 			return 'pd';
 		}
