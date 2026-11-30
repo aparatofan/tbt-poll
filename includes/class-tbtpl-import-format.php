@@ -134,13 +134,18 @@ class TBTPL_Import_Format {
 	/**
 	 * Map one YOP ballot to TBT Poll answers.
 	 *
+	 * A one-answer question needs exactly one row. A multi-choice question
+	 * (its max in $maxes: 0 = any, N >= 2 = up to N) takes one row or more,
+	 * each a known answer, at most N, and maps to a sorted int[].
+	 *
 	 * @param array $details      The ballot's votes_details rows as [ [ element_id, answer_id ], … ].
 	 * @param array $question_ids Active element IDs in `sorder` order.
 	 * @param array $answer_ids   [ element_id => [ answer_id, … ] ], active answers in `sorder` order.
-	 * @return int[]|null [ q0 => a, q1 => a, … ] (0-based), or null unless every
-	 *                    question has exactly one known answer.
+	 * @param array $maxes        [ element_id => max ] for multi-choice questions; absent = one answer.
+	 * @return array|null [ q0 => a | a[], … ] (0-based), or null unless every
+	 *                    question is answered within its kind.
 	 */
-	public static function map_yop_vote( array $details, array $question_ids, array $answer_ids ): ?array {
+	public static function map_yop_vote( array $details, array $question_ids, array $answer_ids, array $maxes = array() ): ?array {
 		if ( ! $question_ids ) {
 			return null;
 		}
@@ -157,17 +162,74 @@ class TBTPL_Import_Format {
 		$out = array();
 		foreach ( array_values( $question_ids ) as $q => $element_id ) {
 			$element_id = (int) $element_id;
-			if ( ! isset( $given[ $element_id ] ) || 1 !== count( $given[ $element_id ] ) ) {
+			$max        = isset( $maxes[ $element_id ] ) ? (int) $maxes[ $element_id ] : 1;
+			if ( ! isset( $given[ $element_id ] ) ) {
 				return null;
 			}
-			$known = isset( $answer_ids[ $element_id ] ) ? array_map( 'intval', array_values( (array) $answer_ids[ $element_id ] ) ) : array();
-			$a     = array_search( $given[ $element_id ][0], $known, true );
-			if ( false === $a ) {
+			$rows = 1 === $max ? $given[ $element_id ] : array_values( array_unique( $given[ $element_id ] ) );
+			if ( 1 === $max && 1 !== count( $rows ) ) {
 				return null;
 			}
-			$out[ $q ] = (int) $a;
+			if ( $max >= 2 && count( $rows ) > $max ) {
+				return null;
+			}
+			$known  = isset( $answer_ids[ $element_id ] ) ? array_map( 'intval', array_values( (array) $answer_ids[ $element_id ] ) ) : array();
+			$picked = array();
+			foreach ( $rows as $answer_id ) {
+				$a = array_search( $answer_id, $known, true );
+				if ( false === $a ) {
+					return null;
+				}
+				$picked[] = (int) $a;
+			}
+			sort( $picked );
+			$out[ $q ] = 1 === $max ? $picked[0] : $picked;
 		}
 		return $out;
+	}
+
+	/**
+	 * A setting from a YOP element's unserialized meta_data, by key
+	 * without regard to case.
+	 *
+	 * @param mixed  $meta Unserialized meta.
+	 * @param string $key  Key.
+	 * @return mixed|null
+	 */
+	public static function yop_value( $meta, string $key ) {
+		if ( ! is_array( $meta ) ) {
+			return null;
+		}
+		foreach ( $meta as $k => $v ) {
+			if ( 0 === strcasecmp( (string) $k, $key ) ) {
+				return $v;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A YOP question's kind as a TBT Poll `max`: 1 = one answer (multiple
+	 * answers off, or a maximum of 1), 0 = choose any (no maximum, or a
+	 * maximum >= the answers), N = choose up to N. YOP's minimum is ignored.
+	 *
+	 * @param mixed $meta    Unserialized meta.
+	 * @param int   $answers Number of answers.
+	 * @return int
+	 */
+	public static function yop_max( $meta, int $answers ): int {
+		if ( ! self::yop_flag( $meta, 'allowMultipleAnswers' ) ) {
+			return 1;
+		}
+		$raw = self::yop_value( $meta, 'multipleAnswersMaxim' );
+		$max = is_numeric( $raw ) ? (int) $raw : 0;
+		if ( 1 === $max ) {
+			return 1;
+		}
+		if ( $max <= 0 || $max >= $answers ) {
+			return 0;
+		}
+		return $max;
 	}
 
 	/**

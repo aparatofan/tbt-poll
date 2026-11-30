@@ -309,6 +309,7 @@ class TBTPL_Import {
 				'problem'   => '',
 				'qids'      => array(),
 				'aids'      => array(),
+				'maxes'     => array(),
 			);
 			if ( ! in_array( $id, $found, true ) ) {
 				$row['problem'] = sprintf( 'Poll %d isn’t in YOP Poll’s tables (broken shortcode).', $id );
@@ -330,10 +331,18 @@ class TBTPL_Import {
 					$aids[]    = (int) $sub['id'];
 				}
 
-				$row['questions'][]  = array(
+				$meta     = self::yop_meta( $element['meta_data'] );
+				$question = array(
 					'q' => TBTPL_Import_Format::clean_question( self::raw( $element['etext'] ) ),
 					'a' => TBTPL_Import_Format::strip_answer_numbers( $answers ),
 				);
+				// Multi-choice (0.3.0): YOP's maximum becomes the question's max.
+				$max = TBTPL_Import_Format::yop_max( $meta, count( $answers ) );
+				if ( 1 !== $max ) {
+					$question['max']      = $max;
+					$row['maxes'][ $eid ] = $max;
+				}
+				$row['questions'][]  = $question;
 				$row['qids'][]       = $eid;
 				$row['aids'][ $eid ] = $aids;
 
@@ -347,11 +356,8 @@ class TBTPL_Import {
 						: sprintf( 'Question %d isn’t a text question (%s).', $num, $etype );
 					continue;
 				}
-				$meta = self::yop_meta( $element['meta_data'] );
 				if ( null === $meta ) {
 					$problem = sprintf( 'Question %d’s settings can’t be read.', $num );
-				} elseif ( TBTPL_Import_Format::yop_flag( $meta, 'allowMultipleAnswers' ) ) {
-					$problem = sprintf( 'Question %d allows several answers.', $num );
 				} elseif ( TBTPL_Import_Format::yop_flag( $meta, 'allowOtherAnswers' ) ) {
 					$problem = sprintf( 'Question %d has an “other” free-text answer.', $num );
 				}
@@ -514,7 +520,7 @@ class TBTPL_Import {
 			if ( ! isset( $existing[ $user ] ) || isset( $out[ $poll ]['ballots'][ $user ] ) ) {
 				continue;
 			}
-			$answers = TBTPL_Import_Format::map_yop_vote( $vote['details'], $polls[ $poll ]['qids'], $polls[ $poll ]['aids'] );
+			$answers = TBTPL_Import_Format::map_yop_vote( $vote['details'], $polls[ $poll ]['qids'], $polls[ $poll ]['aids'], isset( $polls[ $poll ]['maxes'] ) ? $polls[ $poll ]['maxes'] : array() );
 			if ( null !== $answers ) {
 				$out[ $poll ]['ballots'][ $user ] = array(
 					'answers' => $answers,
@@ -1435,7 +1441,9 @@ class TBTPL_Import {
 					echo '—';
 				}
 				foreach ( $row['questions'] as $question ) {
-					printf( '<div class="tbtpl-imp-q">%s</div>', esc_html( '' !== $question['q'] ? $question['q'] : '(empty)' ) );
+					$max    = TBTPL_Format::max_of( $question );
+					$marker = 0 === $max ? ' (choose any)' : ( $max >= 2 ? ' (choose up to ' . $max . ')' : '' );
+					printf( '<div class="tbtpl-imp-q">%s</div>', esc_html( ( '' !== $question['q'] ? $question['q'] : '(empty)' ) . $marker ) );
 					if ( $question['a'] ) {
 						echo '<ol class="tbtpl-imp-a">';
 						foreach ( $question['a'] as $answer ) {

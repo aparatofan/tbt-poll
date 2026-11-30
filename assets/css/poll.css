@@ -3,7 +3,9 @@
    Lesson world: white page, whitespace for structure, no card. Tablet and
    desktop only; light only. Hub tokens only, no colour of its own: the
    question badge takes the lesson's domain colour, everything that
-   interacts is TBT Blue. Design: docs/prototypes/poll.html. */
+   interacts is TBT Blue. The one exception is the results "prism": each
+   answer's bar colour (--c) is computed in poll.js. Design:
+   docs/prototypes/poll.html, poll-0.3.0.html. */
 
 .tbtpl {
 	--tbtpl-look: var(--tbt-blue);
@@ -64,6 +66,27 @@
 	font: 700 22px/1.35 var(--tbt-font-content);
 }
 
+/* Multi-choice: the title and the hint under it. */
+.tbtpl .tbtpl-qc {
+	display: block;
+}
+
+.tbtpl .tbtpl-qc .tbtpl-qt {
+	display: block;
+}
+
+.tbtpl .tbtpl-hint {
+	display: block;
+	margin-top: 6px;
+	color: var(--tbt-muted);
+	font: 500 15px/1.4 var(--tbt-font-ui);
+}
+
+.tbtpl .tbtpl-hint .tbtpl-count {
+	color: var(--tbt-blue);
+	font-weight: 600;
+}
+
 /* ---------- Vote state ---------- */
 
 .tbtpl .tbtpl-opts {
@@ -85,7 +108,7 @@
 	color: var(--tbt-ink);
 	font: 400 17px/1.5 var(--tbt-font-content);
 	cursor: pointer;
-	transition: background .15s, border-color .15s;
+	transition: background .15s, border-color .15s, opacity .15s;
 }
 
 .tbtpl .tbtpl-opt:hover,
@@ -121,6 +144,22 @@
 	border-color: var(--tbt-blue);
 	background: var(--tbt-blue);
 	color: var(--tbt-surface);
+}
+
+/* Multi-choice answers have square markers. */
+.tbtpl .tbtpl-q.is-multi .tbtpl-l {
+	border-radius: 6px;
+}
+
+/* "Choose up to N" reached: the rest rest until one is unticked. */
+.tbtpl .tbtpl-opt:has(input:disabled) {
+	opacity: .45;
+	cursor: not-allowed;
+}
+
+.tbtpl .tbtpl-opt:has(input:disabled):hover {
+	border-color: var(--tbt-border);
+	background: transparent;
 }
 
 .tbtpl .tbtpl-foot {
@@ -197,9 +236,21 @@
 }
 
 .tbtpl .tbtpl-rl b {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	margin-right: var(--tbt-s1);
 	color: var(--tbt-muted);
 	font-weight: 500;
+}
+
+/* The answer's prism swatch, matching its bar. */
+.tbtpl .tbtpl-rl b::before {
+	content: "";
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+	background: var(--c, transparent);
 }
 
 .tbtpl .tbtpl-pct {
@@ -221,16 +272,20 @@
 	width: 0;
 	height: 100%;
 	border-radius: 6px;
-	background: var(--tbtpl-bar);
+	background: var(--c, var(--tbtpl-bar));
 	transition: width .7s cubic-bezier(.2, .7, .2, 1);
 }
 
-.tbtpl .tbtpl-r.is-mine .tbtpl-fill {
-	background: var(--tbt-blue);
+/* "Yours" is the pill and an ink figure; the bar keeps its colour. */
+.tbtpl .tbtpl-r.is-mine .tbtpl-pct {
+	color: var(--tbt-ink);
 }
 
-.tbtpl .tbtpl-r.is-mine .tbtpl-pct {
-	color: var(--tbt-blue);
+/* Under multi-choice results: why the total passes 100%. */
+.tbtpl .tbtpl-note {
+	margin: 2px 0 0;
+	color: var(--tbt-muted);
+	font: 400 14px/1.45 var(--tbt-font-ui);
 }
 
 .tbtpl .tbtpl-mine {

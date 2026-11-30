@@ -7,7 +7,7 @@
 ( function () {
 	'use strict';
 
-	var LETTERS = 'ABCDEF';
+	var LETTERS = 'ABCDEFGHIJ';
 	var WORDS = [ 'zero', 'one', 'two', 'three', 'four', 'five', 'six' ];
 	var instance = 0;
 
@@ -72,6 +72,29 @@
 		return h;
 	}
 
+	/** A question's kind: 1 = one answer, 0 = choose any, N = up to N. */
+	function maxOf( q ) {
+		return typeof q.max === 'number' ? q.max : 1;
+	}
+
+	function choiceHint( max ) {
+		return max > 1 ? 'Choose up to ' + max + '.' : 'Choose as many as you like.';
+	}
+
+	function shareNote( max ) {
+		return ( max > 1 ? 'Students could choose up to ' + max + ' answers' : 'Students could choose any number of answers' ) +
+			', so the percentages add up to more than 100%.';
+	}
+
+	/* The prism: one colour per answer, hues spread evenly over the
+	 * answers at equal lightness. The one colour TBT Poll computes itself
+	 * (Mariusz chose colourful bars); everything else is Hub tokens. */
+	var OKLCH = !! ( window.CSS && CSS.supports && CSS.supports( 'color', 'oklch(64% 0.16 255)' ) );
+	function prism( j, n ) {
+		var h = Math.round( ( 255 + j * 360 / Math.max( 1, n ) ) % 360 );
+		return OKLCH ? 'oklch(64% 0.16 ' + h + ')' : 'hsl(' + h + ', 60%, 52%)';
+	}
+
 	function Poll( root, data ) {
 		this.root = root;
 		this.data = data;
@@ -96,14 +119,33 @@
 		var form = el( 'form' );
 		form.noValidate = true;
 
+		var hints = [];
+
 		d.questions.forEach( function ( q, i ) {
-			var fs = el( 'fieldset', 'tbtpl-q' );
-			fs.appendChild( head( i, q.q, 'legend' ) );
+			var max = maxOf( q );
+			var multi = max !== 1;
+			var fs = el( 'fieldset', 'tbtpl-q' + ( multi ? ' is-multi' : '' ) );
+			var legend = head( i, q.q, 'legend' );
+			if ( multi ) {
+				// Title and hint share the head's second column.
+				var title = legend.querySelector( '.tbtpl-qt' );
+				var col = el( 'span', 'tbtpl-qc' );
+				legend.replaceChild( col, title );
+				col.appendChild( title );
+				var hintEl = el( 'span', 'tbtpl-hint', choiceHint( max ) );
+				var count = el( 'span', 'tbtpl-count' );
+				count.hidden = true;
+				hintEl.appendChild( document.createTextNode( ' ' ) );
+				hintEl.appendChild( count );
+				col.appendChild( hintEl );
+				hints[ i ] = count;
+			}
+			fs.appendChild( legend );
 			var opts = el( 'div', 'tbtpl-opts' );
 			q.a.forEach( function ( a, j ) {
 				var lab = el( 'label', 'tbtpl-opt' );
 				var inp = el( 'input' );
-				inp.type = 'radio';
+				inp.type = multi ? 'checkbox' : 'radio';
 				inp.name = self.uid + '-q' + i;
 				inp.value = String( j );
 				lab.appendChild( inp );
@@ -129,17 +171,54 @@
 
 		var sending = false;
 
+		function inputs( i ) {
+			return form.querySelectorAll( 'input[name="' + self.uid + '-q' + i + '"]' );
+		}
+
+		/** An int (one answer) or an int[] (multi-choice) per question; null or [] when nothing is ticked. */
 		function picked() {
-			return d.questions.map( function ( _, i ) {
-				var c = form.querySelector( 'input[name="' + self.uid + '-q' + i + '"]:checked' );
-				return c ? parseInt( c.value, 10 ) : null;
+			return d.questions.map( function ( q, i ) {
+				if ( maxOf( q ) === 1 ) {
+					var c = form.querySelector( 'input[name="' + self.uid + '-q' + i + '"]:checked' );
+					return c ? parseInt( c.value, 10 ) : null;
+				}
+				var out = [];
+				Array.prototype.forEach.call( inputs( i ), function ( inp ) {
+					if ( inp.checked ) {
+						out.push( parseInt( inp.value, 10 ) );
+					}
+				} );
+				return out;
+			} );
+		}
+
+		function isAnswered( v ) {
+			return Array.isArray( v ) ? v.length > 0 : v !== null;
+		}
+
+		/** Multi-choice: the live count, and the limit. Inputs change in place, so focus stays put. */
+		function limits( answers ) {
+			d.questions.forEach( function ( q, i ) {
+				var max = maxOf( q );
+				if ( max === 1 ) {
+					return;
+				}
+				var n = answers[ i ].length;
+				if ( hints[ i ] ) {
+					hints[ i ].textContent = n + ' chosen';
+					hints[ i ].hidden = n === 0;
+				}
+				var full = max > 1 && n >= max;
+				Array.prototype.forEach.call( inputs( i ), function ( inp ) {
+					inp.disabled = full && ! inp.checked;
+				} );
 			} );
 		}
 
 		function update() {
-			var answered = picked().filter( function ( v ) {
-				return v !== null;
-			} ).length;
+			var answers = picked();
+			limits( answers );
+			var answered = answers.filter( isAnswered ).length;
 			btn.disabled = sending || answered < total;
 			left.textContent = hint( total, answered );
 		}
@@ -148,7 +227,7 @@
 		form.addEventListener( 'submit', function ( e ) {
 			e.preventDefault();
 			var answers = picked();
-			if ( sending || answers.indexOf( null ) !== -1 ) {
+			if ( sending || answers.filter( isAnswered ).length < total ) {
 				return;
 			}
 			sending = true;
@@ -190,15 +269,18 @@
 		var frag = document.createDocumentFragment();
 
 		d.questions.forEach( function ( q, i ) {
-			var sec = el( 'section', 'tbtpl-q' );
+			var max = maxOf( q );
+			var sec = el( 'section', 'tbtpl-q' + ( max !== 1 ? ' is-multi' : '' ) );
 			sec.setAttribute( 'aria-label', 'Question ' + ( i + 1 ) + ' results' );
 			sec.appendChild( head( i, q.q, 'div' ) );
 			var res = el( 'div', 'tbtpl-res' );
 			var pct = ( d.percent && d.percent[ i ] ) || [];
+			var own = mine ? mine[ i ] : null;
 			q.a.forEach( function ( a, j ) {
-				var isMine = !! mine && mine[ i ] === j;
+				var isMine = Array.isArray( own ) ? own.indexOf( j ) !== -1 : own === j;
 				var p = typeof pct[ j ] === 'number' ? pct[ j ] : 0;
 				var r = el( 'div', 'tbtpl-r' + ( isMine ? ' is-mine' : '' ) );
+				r.style.setProperty( '--c', prism( j, q.a.length ) );
 				var line = el( 'div', 'tbtpl-rl' );
 				var txt = el( 'span' );
 				txt.appendChild( el( 'b', null, LETTERS.charAt( j ) + '.' ) );
@@ -218,6 +300,9 @@
 				r.appendChild( track );
 				res.appendChild( r );
 			} );
+			if ( max !== 1 ) {
+				res.appendChild( el( 'p', 'tbtpl-note', shareNote( max ) ) );
+			}
 			sec.appendChild( res );
 			frag.appendChild( sec );
 		} );

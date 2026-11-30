@@ -7,7 +7,10 @@
  *
  * A poll's questions are always the structure stored in `_tbtpl_questions`:
  *
- *   [ [ 'q' => 'Question text', 'a' => [ 'Answer', 'Answer', … ] ], … ]
+ *   [ [ 'q' => 'Question text', 'a' => [ 'Answer', 'Answer', … ], 'max' => 3 ], … ]
+ *
+ * `max` (0.3.0, additive) is a question's kind: absent or 1 = one answer,
+ * 0 = choose any, N >= 2 = choose up to N.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -16,20 +19,26 @@ class TBTPL_Format {
 
 	const MAX_QUESTIONS = 5;
 	const MIN_ANSWERS   = 2;
-	const MAX_ANSWERS   = 6;
-	const LETTERS       = 'ABCDEF';
+	const MAX_ANSWERS   = 10;
+	const LETTERS       = 'ABCDEFGHIJ';
+
+	/** A trailing "(choose up to 3)" / "(choose any)" on a question line. */
+	const MARKER = '/\(\s*choose\s+(?:up\s+to\s+(\d{1,2})|any)\s*\)\s*$/iu';
 
 	/**
 	 * Parse the paste format.
 	 *
-	 * A line that starts with a letter A–F followed by `.` or `)` is an
-	 * answer to the question above it; any other non-empty line starts a new
-	 * question. Surrounding `**` (Word bold) is removed and blank lines are
-	 * ignored. Answers that come before any question are kept under a
-	 * question whose `q` is null, so validate() can name the problem.
+	 * A line that starts with a letter A–J followed by `.` or `)` is an
+	 * answer to the question above it (not "e.g." or "i.e."); any other
+	 * non-empty line starts a new question. A question line ending in
+	 * "(choose up to N)" or "(choose any)" loses the marker and gets `max`
+	 * (N, or 0 for any); without one it gets no `max` key. Surrounding `**`
+	 * (Word bold) is removed and blank lines are ignored. Answers that come
+	 * before any question are kept under a question whose `q` is null, so
+	 * validate() can name the problem.
 	 *
 	 * @param string $text Pasted text.
-	 * @return array[] [ [ 'q' => string|null, 'a' => string[] ], … ]
+	 * @return array[] [ [ 'q' => string|null, 'a' => string[], 'max'? => int ], … ]
 	 */
 	public static function parse( string $text ): array {
 		$lines     = preg_split( '/\R/u', $text );
@@ -41,7 +50,7 @@ class TBTPL_Format {
 				continue;
 			}
 
-			if ( preg_match( '/^[A-Fa-f][.)]\s*(.*)$/su', $line, $m ) ) {
+			if ( preg_match( '/^[A-Ja-j][.)](?![A-Za-z][.)])\s*(.*)$/su', $line, $m ) ) {
 				$answer = self::clean_line( $m[1] );
 				if ( ! $questions ) {
 					$questions[] = array(
@@ -53,12 +62,69 @@ class TBTPL_Format {
 				continue;
 			}
 
-			$questions[] = array(
+			$question = array(
 				'q' => $line,
 				'a' => array(),
 			);
+			if ( preg_match( self::MARKER, $line, $m ) ) {
+				$question['q']   = self::clean_line( (string) preg_replace( self::MARKER, '', $line ) );
+				$question['max'] = isset( $m[1] ) && '' !== $m[1] ? (int) $m[1] : 0;
+			}
+			$questions[] = $question;
 		}
 
+		return $questions;
+	}
+
+	/**
+	 * A question's kind: 1 = one answer, 0 = choose any, N >= 2 = up to N.
+	 *
+	 * @param array $question Question.
+	 * @return int
+	 */
+	public static function max_of( $question ): int {
+		if ( ! is_array( $question ) || ! array_key_exists( 'max', $question ) || null === $question['max'] ) {
+			return 1;
+		}
+		return is_numeric( $question['max'] ) ? (int) $question['max'] : 1;
+	}
+
+	/**
+	 * More than one answer may be chosen.
+	 *
+	 * @param array $question Question.
+	 * @return bool
+	 */
+	public static function is_multi( $question ): bool {
+		return 1 !== self::max_of( $question );
+	}
+
+	/**
+	 * Store `max` the one way: N >= the number of answers becomes 0 (any),
+	 * 1 removes the key. Anything else is left for validate().
+	 *
+	 * @param array $questions Questions.
+	 * @return array[]
+	 */
+	public static function normalise_max( array $questions ): array {
+		foreach ( $questions as $i => $question ) {
+			if ( ! is_array( $question ) || ! array_key_exists( 'max', $question ) ) {
+				continue;
+			}
+			$max     = $question['max'];
+			$answers = isset( $question['a'] ) && is_array( $question['a'] ) ? count( $question['a'] ) : 0;
+			if ( is_numeric( $max ) && (string) (int) $max === (string) $max ) {
+				$max = (int) $max;
+			}
+			if ( null === $max || 1 === $max ) {
+				unset( $questions[ $i ]['max'] );
+				continue;
+			}
+			if ( is_int( $max ) && $max >= 2 && $answers > 0 && $max >= $answers ) {
+				$max = 0;
+			}
+			$questions[ $i ]['max'] = $max;
+		}
 		return $questions;
 	}
 
@@ -98,6 +164,15 @@ class TBTPL_Format {
 			} elseif ( count( $a ) > self::MAX_ANSWERS ) {
 				$problems[] = "Question {$n} can have at most " . self::MAX_ANSWERS . ' answers.';
 			}
+			if ( is_array( $question ) && array_key_exists( 'max', $question ) ) {
+				$max = $question['max'];
+				$ok  = is_int( $max ) || ( is_string( $max ) && preg_match( '/^-?\d+$/', $max ) );
+				$max = $ok ? (int) $max : -1;
+				// 0 is any; N >= the answers is any too (normalise_max()).
+				if ( $max < 0 || 1 === $max ) {
+					$problems[] = "Question {$n}: “choose up to” needs a number from 2 to " . max( 2, count( $a ) - 1 ) . '.';
+				}
+			}
 			foreach ( $a as $j => $answer ) {
 				if ( ! is_string( $answer ) || '' === trim( $answer ) ) {
 					$letter     = $j < self::MAX_ANSWERS ? self::LETTERS[ $j ] : (string) ( $j + 1 );
@@ -121,15 +196,19 @@ class TBTPL_Format {
 	}
 
 	/**
-	 * The number of answers per question, e.g. [4, 4, 4].
+	 * The number of answers and the kind (max_of(), normalised) per
+	 * question, e.g. [ [4, 1], [7, 3] ].
 	 *
 	 * @param array $questions Questions.
-	 * @return int[]
+	 * @return array[]
 	 */
 	public static function shape( array $questions ): array {
 		$shape = array();
-		foreach ( array_values( $questions ) as $question ) {
-			$shape[] = is_array( $question ) && isset( $question['a'] ) && is_array( $question['a'] ) ? count( $question['a'] ) : 0;
+		foreach ( array_values( self::normalise_max( $questions ) ) as $question ) {
+			$shape[] = array(
+				is_array( $question ) && isset( $question['a'] ) && is_array( $question['a'] ) ? count( $question['a'] ) : 0,
+				self::max_of( $question ),
+			);
 		}
 		return $shape;
 	}
@@ -142,7 +221,7 @@ class TBTPL_Format {
 	 * @return string
 	 */
 	public static function shape_label( array $questions ): string {
-		$shape = self::shape( $questions );
+		$shape = array_column( self::shape( $questions ), 0 );
 		if ( ! $shape ) {
 			return '';
 		}
@@ -163,11 +242,12 @@ class TBTPL_Format {
 		foreach ( array_values( $questions ) as $question ) {
 			$lines = array();
 			if ( isset( $question['q'] ) && is_string( $question['q'] ) ) {
-				$lines[] = $question['q'];
+				$max     = self::max_of( $question );
+				$lines[] = $question['q'] . ( 0 === $max ? ' (choose any)' : ( $max >= 2 ? ' (choose up to ' . $max . ')' : '' ) );
 			}
 			$answers = isset( $question['a'] ) && is_array( $question['a'] ) ? array_values( $question['a'] ) : array();
 			foreach ( $answers as $j => $answer ) {
-				$letter  = $j < self::MAX_ANSWERS ? self::LETTERS[ $j ] : 'F';
+				$letter  = $j < self::MAX_ANSWERS ? self::LETTERS[ $j ] : self::LETTERS[ self::MAX_ANSWERS - 1 ];
 				$lines[] = $letter . '. ' . (string) $answer;
 			}
 			$blocks[] = implode( "\n", $lines );
@@ -223,6 +303,127 @@ class TBTPL_Format {
 		}
 
 		return $floors;
+	}
+
+	/**
+	 * Multi-choice results: each answer's share of the voters, rounded on
+	 * its own, so the total may pass 100. All zeros with no voters.
+	 *
+	 * @param array $counts Votes per answer.
+	 * @param int   $voters Students who answered.
+	 * @return int[]
+	 */
+	public static function share_percentages( array $counts, int $voters ): array {
+		$out = array();
+		foreach ( array_values( $counts ) as $n ) {
+			$out[] = $voters > 0 ? (int) round( max( 0, (int) $n ) * 100 / $voters ) : 0;
+		}
+		return $out;
+	}
+
+	/**
+	 * Read a ballot from a request: one entry per question, in order. A
+	 * one-answer question takes an int (or a 1–2 digit string); a
+	 * multi-choice question takes an array of them (a bare int is one
+	 * item), at least one, no duplicates, at most `max` when `max` >= 2.
+	 *
+	 * @param mixed $raw       Request value.
+	 * @param array $questions Poll questions.
+	 * @return array|string [ q => int | int[] ] (multi sorted), or the problem.
+	 */
+	public static function ballot( $raw, array $questions ) {
+		$once = 'Answer every question once.';
+		if ( ! is_array( $raw ) || ! $questions || count( $raw ) !== count( $questions ) || array_values( $raw ) !== $raw ) {
+			return $once;
+		}
+		$answers = array();
+		foreach ( array_values( $questions ) as $i => $question ) {
+			$count = isset( $question['a'] ) && is_array( $question['a'] ) ? count( $question['a'] ) : 0;
+			$value = $raw[ $i ];
+			$max   = self::max_of( $question );
+
+			if ( 1 === $max ) {
+				$answer = self::index( $value, $count );
+				if ( null === $answer ) {
+					return $once;
+				}
+				$answers[ $i ] = $answer;
+				continue;
+			}
+
+			$values = is_array( $value ) ? $value : array( $value );
+			if ( array_values( $values ) !== $values ) {
+				return $once;
+			}
+			if ( ! $values ) {
+				return 'Choose at least one answer for every question.';
+			}
+			$picked = array();
+			foreach ( $values as $v ) {
+				$answer = self::index( $v, $count );
+				if ( null === $answer || in_array( $answer, $picked, true ) ) {
+					return $once;
+				}
+				$picked[] = $answer;
+			}
+			if ( $max >= 2 && count( $picked ) > $max ) {
+				return 'Choose at most ' . $max . ' answers for question ' . ( $i + 1 ) . '.';
+			}
+			sort( $picked );
+			$answers[ $i ] = $picked;
+		}
+		return $answers;
+	}
+
+	/**
+	 * An answer index in range, from an int or a 1–2 digit string.
+	 *
+	 * @param mixed $value Value.
+	 * @param int   $count Answers in the question.
+	 * @return int|null
+	 */
+	private static function index( $value, int $count ): ?int {
+		if ( is_int( $value ) ) {
+			$answer = $value;
+		} elseif ( is_string( $value ) && preg_match( '/^\d{1,2}$/', $value ) ) {
+			$answer = (int) $value;
+		} else {
+			return null;
+		}
+		return ( $answer >= 0 && $answer < $count ) ? $answer : null;
+	}
+
+	/**
+	 * The `picks` bitmask: bit j set = answer j chosen.
+	 *
+	 * @param int|int[] $answers One answer or several.
+	 * @return int
+	 */
+	public static function picks_from( $answers ): int {
+		$bits = 0;
+		foreach ( (array) $answers as $j ) {
+			$j = (int) $j;
+			if ( $j >= 0 && $j < 16 ) {
+				$bits |= 1 << $j;
+			}
+		}
+		return $bits;
+	}
+
+	/**
+	 * The answers a `picks` bitmask holds, lowest first.
+	 *
+	 * @param int $picks Bitmask.
+	 * @return int[]
+	 */
+	public static function picks_to( int $picks ): array {
+		$out = array();
+		for ( $j = 0; $j < 16; $j++ ) {
+			if ( $picks & ( 1 << $j ) ) {
+				$out[] = $j;
+			}
+		}
+		return $out;
 	}
 
 	/**

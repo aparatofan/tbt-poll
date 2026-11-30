@@ -123,7 +123,8 @@ class TBTPL_Polls {
 	}
 
 	/**
-	 * Sanitise every string. Keeps any additive keys on a question.
+	 * Sanitise every string. Keeps any additive keys on a question, and
+	 * stores `max` the one way (TBTPL_Format::normalise_max()).
 	 *
 	 * @param array $questions Questions.
 	 * @return array[]
@@ -140,7 +141,7 @@ class TBTPL_Polls {
 			$question['a'] = $answers;
 			$out[]         = $question;
 		}
-		return $out;
+		return TBTPL_Format::normalise_max( $out );
 	}
 
 	/**
@@ -164,7 +165,7 @@ class TBTPL_Polls {
 		if ( true !== $valid ) {
 			return new WP_Error( 'tbtpl_invalid', $valid[0] );
 		}
-		return $questions;
+		return TBTPL_Format::normalise_max( $questions );
 	}
 
 	/**

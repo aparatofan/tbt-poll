@@ -5,7 +5,7 @@ Keep this file concise. It is loaded at the start of every Claude Code session.
 ## Start here
 
 - Work from the task, not from a full-repository scan.
-- The current release is specified in `docs/SPEC-0.2.1.md` (earlier: `docs/SPEC-0.2.0.md`, `docs/SPEC-0.1.0.md`). Follow it in order. Phase 0 is read-only and ends with a report; do not edit anything before Mariusz answers it.
+- The current release is specified in `docs/SPEC-0.3.0.md` (earlier: `docs/SPEC-0.2.1.md`, `docs/SPEC-0.2.0.md`, `docs/SPEC-0.1.0.md`). Follow it in order. Phase 0 is read-only and ends with a report; do not edit anything before Mariusz answers it.
 - `docs/prototypes/*.html` are the approved designs. Where the spec and a prototype disagree, the spec wins; where the spec is silent, the prototype decides.
 - Sibling code is the reference for patterns: `aparatofan/tbt-results` (assets, tokens, fonts, REST boot, Hub item, deploy), `aparatofan/learning-history` `inc/notes-activity.php` (reporting to Notes from PHP) and `aparatofan/tbt_notes` (`tbt_notes_record_activity()`).
 - Do not change unrelated code, formatting, wording, or styling.
@@ -15,16 +15,17 @@ Keep this file concise. It is loaded at the start of every Claude Code session.
 - WordPress 6.x plugin; PHP 8.0+. Pure PHP + vanilla JavaScript. No jQuery, build system, CDN, Composer, or npm dependency.
 - Bootstrap: `tbt-poll.php`. Server-side: `includes/`. Assets: `assets/`. Standalone tests: `tests/`.
 - Prefixes: `TBTPL_` (classes, constants), `tbtpl_` (functions, options, filters, meta `_tbtpl_`), `tbtpl-` (CSS), REST namespace `tbt-poll/v1`. **Never `tbtp`**: TBT Points owns it. Never use unprefixed `.tbt-*` class names; TBT Hub claims them. The public API functions `tbt_poll_*` are the one deliberate exception.
-- `assets/css/tbt-tokens.css` is a vendored copy of Hub's tokens. Never edit a value in it. No stylesheet here defines a colour of its own.
+- `assets/css/tbt-tokens.css` is a vendored copy of Hub's tokens. Never edit a value in it. No stylesheet here defines a colour of its own. **The one exception is the results prism** (0.3.0, Mariusz's choice): each answer's bar colour `oklch(64% 0.16 H)` is computed in `poll.js` and set as `--c`; it is not added to the tokens.
 
 ## Architecture to preserve
 
-- **A vote is final.** One per user per poll, enforced by the unique key `(poll_id, user_id, question)` on `{prefix}tbtpl_votes`, never only in the UI.
+- **A vote is final.** One per user per poll, enforced by the unique key `(poll_id, user_id, question)` on `{prefix}tbtpl_votes`, never only in the UI. Still one row per student per question with multi-choice.
+- **`picks` (DB version 2) is a data contract:** a bitmask on each vote row, bit `j` set = answer `j` chosen. `answer` is always written too: the lowest chosen index. Results are counted from `picks`.
 - **The user is the session, never the request.**
-- **Poll owns one table and one meta key.** `_tbtpl_questions` (JSON) is a fixed data contract: new keys additive only, never renamed.
+- **Poll owns one table and one meta key.** `_tbtpl_questions` (JSON) is a fixed data contract: new keys additive only, never renamed. `max` (0.3.0) per question: absent = one answer, `0` = choose any, `N ≥ 2` = choose up to N; never stored as `1`.
 - **Import contracts (0.2.0), fixed from now on.** On a `tbt_poll`: `_tbtpl_legacy_source` (`ts:N` / `yop:N`), `_tbtpl_legacy_counts` (TS only, JSON `{"total":T,"answers":[…]}`), `_tbtpl_legacy_vote_max` (YOP only, the highest `tbtpl_votes.id` the import wrote). Option `tbtpl_legacy_import_log` (autoload off) holds the exact old and new shortcode text for Undo.
 - **Imported YOP ballots are written without reporting to Notes or Points:** `TBTPL_DB::insert_ballot()` only, never the REST vote handler.
-- **Once a poll has votes its shape is locked**: wording may change, the number of questions and answers may not.
+- **Once a poll has votes its shape is locked**: wording may change, the number of questions and answers, and each question's `max`, may not.
 - **Reporting to Notes and asking Points fail open.** The vote stands and the results show whatever Notes or Points does, including when either plugin is missing.
 - **One renderer:** the server embeds the poll's data, `poll.js` draws every state from it.
 - Lesson world: white page, whitespace, no card. Tablet and desktop only (min 768 px). Light only.
