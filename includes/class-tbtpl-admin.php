@@ -59,7 +59,7 @@ class TBTPL_Admin {
 		}
 		?>
 		<p class="description">
-			<?php esc_html_e( 'One question per line, then its answers on lines starting A. B. C. … (up to F). 1–5 questions, 2–6 answers each.', 'tbt-poll' ); ?>
+			<?php esc_html_e( 'One question per line, then its answers on the lines below it, starting A., B., C. … (up to J). End a question with (choose up to 3) or (choose any) to let students pick more than one answer.', 'tbt-poll' ); ?>
 		</p>
 		<textarea name="<?php echo esc_attr( self::FIELD ); ?>" rows="18" class="large-text code" spellcheck="true"><?php echo esc_textarea( $text ); ?></textarea>
 		<?php
@@ -179,7 +179,11 @@ class TBTPL_Admin {
 	public static function column( $column, $post_id ) {
 		switch ( $column ) {
 			case 'tbtpl_questions':
-				$label = TBTPL_Format::shape_label( TBTPL_Polls::questions( $post_id ) );
+				$questions = TBTPL_Polls::questions( $post_id );
+				$label     = TBTPL_Format::shape_label( $questions );
+				if ( '' !== $label && array_filter( $questions, array( 'TBTPL_Format', 'is_multi' ) ) ) {
+					$label .= ' · multi';
+				}
 				echo esc_html( '' !== $label ? $label : '—' );
 				break;
 			case 'tbtpl_votes':

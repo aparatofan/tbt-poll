@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — 10 answers, multi-choice questions, prism results
+
+- Up to **10 answers** per question, lettered A–J. Still 1–5 questions.
+- **Multi-choice questions:** end a question line with `(choose up to 3)` or `(choose any)`. Students tick checkboxes (square markers); a grey hint and a live count show under the question; once the limit is reached the other answers fade until one is unticked. A line starting `e.g.` or `i.e.` stays text.
+- **Prism results:** every answer's bar has its own colour, with a matching swatch before its letter. "Your vote" is the pill and an ink percentage; the bar no longer changes colour.
+- Multi-choice results show each answer's share of the voters (may total more than 100%), with a note saying so.
+- Votes table: new `picks` bitmask column (DB version 2); existing rows are filled from `answer` on upgrade. Still one row per student per question, so a vote stays final.
+- A poll with votes can't change a question's kind either.
+- Polls list: "· multi" after the shape. New help text under the textarea.
+- Old-poll import: questions with 7–10 answers and YOP multi-choice questions (with their votes) are now Ready. "Other" answers and sliders still can't be imported.
+
 ## 0.2.1 — Import fixes
 
 - Domain guess looks at every category of a lesson and all their ancestors, so Learning English lessons under `VIP` get `le` (and Personal Development `pd`) instead of `gi`.

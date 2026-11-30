@@ -82,9 +82,9 @@ class TBTPL_Rest {
 		}
 
 		$questions = TBTPL_Polls::questions( $poll->ID );
-		$answers   = self::ballot_from( $request->get_param( 'answers' ), $questions );
-		if ( null === $answers ) {
-			return self::error( 'tbtpl_bad_ballot', __( 'Answer every question once.', 'tbt-poll' ), 400 );
+		$answers   = TBTPL_Format::ballot( $request->get_param( 'answers' ), $questions );
+		if ( ! is_array( $answers ) ) {
+			return self::error( 'tbtpl_bad_ballot', $answers, 400 );
 		}
 
 		$post_id = self::lesson_id( $request->get_param( 'post_id' ) );
@@ -109,34 +109,6 @@ class TBTPL_Rest {
 		$data['points'] = $points;
 
 		return self::respond( $data, 200 );
-	}
-
-	/**
-	 * Exactly one in-range integer per question, or null.
-	 *
-	 * @param mixed $raw       Request value.
-	 * @param array $questions Poll questions.
-	 * @return int[]|null
-	 */
-	private static function ballot_from( $raw, array $questions ) {
-		if ( ! is_array( $raw ) || ! $questions || count( $raw ) !== count( $questions ) || array_values( $raw ) !== $raw ) {
-			return null;
-		}
-		$answers = array();
-		foreach ( $raw as $i => $value ) {
-			if ( is_int( $value ) ) {
-				$answer = $value;
-			} elseif ( is_string( $value ) && preg_match( '/^\d{1,2}$/', $value ) ) {
-				$answer = (int) $value;
-			} else {
-				return null;
-			}
-			if ( $answer < 0 || $answer >= count( $questions[ $i ]['a'] ) ) {
-				return null;
-			}
-			$answers[ $i ] = $answer;
-		}
-		return $answers;
 	}
 
 	/**

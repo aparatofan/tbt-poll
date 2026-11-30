@@ -119,6 +119,33 @@ same( $F::map_yop_vote( array( array( 501, 9011 ), array( 502, 9014 ), array( 50
 same( $F::map_yop_vote( array( array( 400, 1 ), array( 501, 9002 ), array( 502, 9014 ), array( 503, 9021 ) ), $qids, $answers ), array( 1, 3, 0 ), 'a row for a deleted question is ignored' );
 same( $F::map_yop_vote( array(), array(), array() ), null, 'no questions → null' );
 
+/* ---------- map_yop_vote(): multi-choice (0.3.0) ---------- */
+
+// 502 is "choose up to 2", 503 "choose any".
+$maxes = array( 502 => 2, 503 => 0 );
+same( $F::map_yop_vote( array( array( 501, 9002 ), array( 502, 9014 ), array( 502, 9011 ), array( 503, 9021 ), array( 503, 9022 ), array( 503, 9023 ) ), $qids, $answers, $maxes ), array( 1, array( 0, 3 ), array( 0, 1, 2 ) ), 'multi-choice votes map to sorted arrays' );
+same( $F::map_yop_vote( array( array( 501, 9002 ), array( 502, 9012 ), array( 503, 9021 ) ), $qids, $answers, $maxes ), array( 1, array( 1 ), array( 0 ) ), 'one pick on a multi-choice question' );
+same( $F::map_yop_vote( array( array( 501, 9002 ), array( 502, 9011 ), array( 502, 9012 ), array( 502, 9013 ), array( 503, 9021 ) ), $qids, $answers, $maxes ), null, 'over the limit → null' );
+same( $F::map_yop_vote( array( array( 501, 9002 ), array( 501, 9003 ), array( 502, 9011 ), array( 503, 9021 ) ), $qids, $answers, $maxes ), null, 'one-answer question with two rows → null' );
+same( $F::map_yop_vote( array( array( 501, 9002 ), array( 502, 9011 ), array( 502, 9999 ), array( 503, 9021 ) ), $qids, $answers, $maxes ), null, 'unknown multi answer → null' );
+same( $F::map_yop_vote( array( array( 501, 9002 ), array( 503, 9021 ) ), $qids, $answers, $maxes ), null, 'missing multi question → null' );
+same( $F::map_yop_vote( array( array( 501, 9002 ), array( 502, 9011 ), array( 502, 9011 ), array( 503, 9021 ) ), $qids, $answers, $maxes ), array( 1, array( 0 ), array( 0 ) ), 'a repeated row counts once' );
+
+/* ---------- yop_max() (keys from Phase 0.4) ---------- */
+
+$yop = static function ( $multi, $maxim ) {
+	return array( 'allowMultipleAnswers' => $multi, 'multipleAnswersMinim' => '1', 'multipleAnswersMaxim' => $maxim, 'answersDisplay' => 'vertical' );
+};
+same( $F::yop_max( $yop( 'no', '3' ), 7 ), 1, 'multiple answers off → one answer' );
+same( $F::yop_max( $yop( 'yes', '3' ), 7 ), 3, 'up to 3 of 7 (Will Smith, #88)' );
+same( $F::yop_max( $yop( 'yes', '10' ), 10 ), 0, 'maximum = answers → any' );
+same( $F::yop_max( $yop( 'yes', '12' ), 12 ), 0, 'maximum ≥ answers → any (#110)' );
+same( $F::yop_max( $yop( 'yes', '1' ), 6 ), 1, 'maximum 1 → one answer (#172)' );
+same( $F::yop_max( $yop( 'yes', '' ), 6 ), 0, 'no maximum → any' );
+same( $F::yop_max( $yop( 'yes', '0' ), 6 ), 0, 'maximum 0 → any' );
+same( $F::yop_max( array( 'allowMultipleAnswers' => 'yes' ), 6 ), 0, 'maximum key missing → any' );
+same( $F::yop_max( null, 6 ), 1, 'unreadable meta → one answer' );
+
 /* ---------- yop_flag() ---------- */
 
 same( $F::yop_flag( array( 'allowMultipleAnswers' => 'yes' ), 'allowMultipleAnswers' ), true, 'flag yes' );

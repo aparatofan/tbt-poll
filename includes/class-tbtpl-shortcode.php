@@ -153,6 +153,7 @@ class TBTPL_Shortcode {
 		$questions = TBTPL_Polls::questions( $poll->ID );
 		$raw       = TBTPL_DB::counts( $poll->ID );
 		$ballot    = $user_id > 0 ? TBTPL_DB::ballot( $poll->ID, $user_id ) : null;
+		$voters    = TBTPL_DB::voters( $poll->ID );
 
 		$counts  = array();
 		$percent = array();
@@ -162,13 +163,17 @@ class TBTPL_Shortcode {
 			foreach ( $question['a'] as $j => $unused ) {
 				$row[] = (int) ( $raw[ $i ][ $j ] ?? 0 );
 			}
-			$counts[]  = $row;
-			$percent[] = TBTPL_Format::percentages( $row );
+			$counts[] = $row;
+			// One answer: whole percentages that total 100. Multi-choice:
+			// each answer's share of the voters, so the total may pass 100.
+			$percent[] = TBTPL_Format::is_multi( $question )
+				? TBTPL_Format::share_percentages( $row, $voters )
+				: TBTPL_Format::percentages( $row );
 		}
 		if ( null !== $ballot ) {
 			$mine = array();
 			foreach ( $questions as $i => $unused ) {
-				$mine[] = isset( $ballot[ $i ] ) ? (int) $ballot[ $i ] : null;
+				$mine[] = isset( $ballot[ $i ] ) ? array_map( 'intval', (array) $ballot[ $i ] ) : array();
 			}
 		}
 
@@ -183,8 +188,9 @@ class TBTPL_Shortcode {
 		$public = array();
 		foreach ( $questions as $question ) {
 			$public[] = array(
-				'q' => $question['q'],
-				'a' => $question['a'],
+				'q'   => $question['q'],
+				'a'   => $question['a'],
+				'max' => TBTPL_Format::max_of( $question ),
 			);
 		}
 
@@ -195,7 +201,7 @@ class TBTPL_Shortcode {
 			'questions' => $public,
 			'counts'    => $counts,
 			'percent'   => $percent,
-			'voters'    => TBTPL_DB::voters( $poll->ID ),
+			'voters'    => $voters,
 			'mine'      => $mine,
 			'login_url' => wp_login_url( $here ? $here : '' ),
 			'rest'      => esc_url_raw( rest_url( TBTPL_Rest::NS . '/' ) ),
