@@ -152,13 +152,15 @@ class TBTPL_DB {
 	 *
 	 * @param int   $poll_id Poll.
 	 * @param int   $user_id User (the session user).
-	 * @param array $answers [ question => answer ], 0-based.
+	 * @param array  $answers    [ question => answer ], 0-based.
+	 * @param string $created_at Optional GMT 'Y-m-d H:i:s' (imported votes keep
+	 *                           their old time); empty means now.
 	 * @return true|WP_Error tbtpl_already_voted on a duplicate key.
 	 */
-	public static function insert_ballot( $poll_id, $user_id, array $answers ) {
+	public static function insert_ballot( $poll_id, $user_id, array $answers, $created_at = '' ) {
 		global $wpdb;
 		$table = self::table();
-		$now   = gmdate( 'Y-m-d H:i:s' );
+		$now   = ( is_string( $created_at ) && preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $created_at ) ) ? $created_at : gmdate( 'Y-m-d H:i:s' );
 
 		// A duplicate key is an expected outcome here, not a page error.
 		$suppress = $wpdb->suppress_errors( true );

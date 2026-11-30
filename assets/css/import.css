@@ -1,0 +1,71 @@
+/* Polls → Import old polls. Plain wp-admin styling: no colours of its own. */
+
+.tbtpl-imp .nav-tab .count {
+	font-weight: 400;
+}
+
+.tbtpl-imp-chips {
+	float: none;
+	margin: 12px 0 4px;
+}
+
+.tbtpl-imp-countline {
+	margin: 4px 0 8px;
+}
+
+.tbtpl-imp-table td,
+.tbtpl-imp-table th {
+	vertical-align: top;
+}
+
+.tbtpl-imp-table thead th:nth-child(2) {
+	width: 4em;
+}
+
+.tbtpl-imp-table thead th:nth-child(3) {
+	width: 38%;
+}
+
+.tbtpl-imp-q {
+	font-weight: 600;
+}
+
+.tbtpl-imp-q + .tbtpl-imp-a,
+.tbtpl-imp-a {
+	list-style: upper-alpha;
+	margin: 2px 0 8px 1.6em;
+	font-size: 12px;
+}
+
+.tbtpl-imp-a li {
+	margin: 0;
+}
+
+.tbtpl-imp-actions {
+	margin-top: 12px;
+}
+
+.tbtpl-imp-progress {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin: 8px 0 16px;
+}
+
+.tbtpl-imp-progress progress {
+	width: 240px;
+}
+
+.tbtpl-imp-list {
+	list-style: disc;
+	margin-left: 1.6em;
+}
+
+.tbtpl-imp-summary {
+	margin-top: 16px;
+	font-weight: 600;
+}
+
+.tbtpl-imp-undo {
+	margin-top: 32px;
+}
