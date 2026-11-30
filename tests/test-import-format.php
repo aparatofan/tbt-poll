@@ -45,6 +45,24 @@ same( $F::strip_answer_letter( "I don't know" ), "I don't know", "I don't know u
 same( $F::strip_answer_letter( 'H. Eighth' ), 'Eighth', 'H. prefix' );
 same( $F::strip_answer_letter( 'I. Not a letter we strip' ), 'I. Not a letter we strip', 'I. is past H' );
 
+/* ---------- strip_answer_numbers() ---------- */
+
+same( $F::strip_answer_numbers( array( '1. A', '2. B', '3. C' ) ), array( 'A', 'B', 'C' ), 'all numbered → stripped' );
+same( $F::strip_answer_numbers( array( '1. Talk like a human, not a business', '2. Cut complexity' ) ), array( 'Talk like a human, not a business', 'Cut complexity' ), 'poll 7 style' );
+same( $F::strip_answer_numbers( array( '1. A', 'B', '3. C' ) ), array( '1. A', 'B', '3. C' ), 'one unnumbered → unchanged' );
+same( $F::strip_answer_numbers( array( '1–3 hours', '3–5 hours', 'More than 5 hours' ) ), array( '1–3 hours', '3–5 hours', 'More than 5 hours' ), 'ranges → unchanged' );
+same( $F::strip_answer_numbers( array( '1–3 hours', '5–6 hours' ) ), array( '1–3 hours', '5–6 hours' ), 'all ranges, no prefix → unchanged' );
+same( $F::strip_answer_numbers( array( '1) x', '2) y' ) ), array( 'x', 'y' ), '1) 2) → stripped' );
+same( $F::strip_answer_numbers( array( '1: x', '2: y' ) ), array( 'x', 'y' ), '1: 2: → stripped' );
+same( $F::strip_answer_numbers( array() ), array(), 'no answers' );
+
+/* ---------- clean_question() ---------- */
+
+same( $F::clean_question( 'A. Which example of biomimicry is best?' ), 'Which example of biomimicry is best?', 'question letter stripped' );
+same( $F::clean_question( 'A fast is good?' ), 'A fast is good?', 'A without . stays' );
+same( $F::clean_question( 'I think so?' ), 'I think so?', 'I think stays' );
+same( $F::clean_question( '1. Do you agree?' ), 'Do you agree?', 'number still stripped' );
+
 /* ---------- clean_text() ---------- */
 
 same( $F::clean_text( 'Don&#8217;t &amp; won&#039;t' ), 'Don’t & won\'t', 'entities decoded' );
@@ -133,11 +151,16 @@ same( $found, array( '[yop_poll id="203"]' ), 'swap reports the exact old text' 
 same( $F::replace_first( 'x [tbt_poll id="9"] y [tbt_poll id="9"]', '[tbt_poll id="9"]', '[yop_poll id="203"]' ), 'x [yop_poll id="203"] y [tbt_poll id="9"]', 'replace_first: first match only' );
 same( $F::replace_first( 'nothing here', '[tbt_poll id="9"]', 'x' ), null, 'replace_first: not found' );
 
-/* ---------- domain_for() ---------- */
+/* ---------- domain_from_paths() ---------- */
 
-same( $F::domain_for( 'personal-development', 'Personal Development' ), 'pd', 'personal → pd' );
-same( $F::domain_for( 'learn', 'Learning English' ), 'le', 'english → le' );
-same( $F::domain_for( 'business', 'General Interest' ), 'gi', 'anything else → gi' );
+same( $F::domain_from_paths( array( 'VIP>LEARNING ENGLISH>Business English' ) ), 'le', 'Learning English under VIP → le' );
+same( $F::domain_from_paths( array( 'PERSONAL DEVELOPMENT>Personal productivity' ) ), 'pd', 'Personal Development → pd' );
+same( $F::domain_from_paths( array( 'VIP>GENERAL INTEREST>Culture' ) ), 'gi', 'General Interest → gi' );
+same( $F::domain_from_paths( array( 'darmowa lekcja', 'VIP>LEARNING ENGLISH>Everyday English' ) ), 'le', 'a darmowa lekcja label first, then Learning English → le' );
+same( $F::domain_from_paths( array( 'VIP>BUSINESS SKILLS>Persuasive Presentations' ) ), 'gi', 'Business Skills → gi' );
+same( $F::domain_from_paths( array( 'vip>learning-english>business-english' ) ), 'le', 'slugs match too' );
+same( $F::domain_from_paths( array( 'VIP>LEARNING ENGLISH>Everyday English', 'PERSONAL DEVELOPMENT>Habits' ) ), 'pd', 'personal wins over english' );
+same( $F::domain_from_paths( array() ), 'gi', 'no paths → gi' );
 
 echo "\n{$pass} passed, {$fail} failed\n";
 exit( $fail ? 1 : 0 );

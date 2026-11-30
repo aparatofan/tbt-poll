@@ -332,7 +332,7 @@ class TBTPL_Import {
 
 				$row['questions'][]  = array(
 					'q' => TBTPL_Import_Format::clean_question( self::raw( $element['etext'] ) ),
-					'a' => $answers,
+					'a' => TBTPL_Import_Format::strip_answer_numbers( $answers ),
 				);
 				$row['qids'][]       = $eid;
 				$row['aids'][ $eid ] = $aids;
@@ -432,7 +432,7 @@ class TBTPL_Import {
 			$row['questions'] = array(
 				array(
 					'q' => TBTPL_Import_Format::clean_question( self::raw( $polls[ $id ]->TotalSoftPoll_Question ) ),
-					'a' => $texts,
+					'a' => TBTPL_Import_Format::strip_answer_numbers( $texts ),
 				),
 			);
 			if ( null !== $results ) {
@@ -544,15 +544,23 @@ class TBTPL_Import {
 		if ( ! $cats ) {
 			return '';
 		}
-		$term      = $cats[0];
-		$ancestors = get_ancestors( (int) $term->term_id, 'category', 'taxonomy' );
-		if ( $ancestors ) {
-			$top = get_term( (int) end( $ancestors ), 'category' );
-			if ( $top && ! is_wp_error( $top ) ) {
-				$term = $top;
+		// Every category and all its ancestors, as name and slug chains:
+		// "VIP>LEARNING ENGLISH>Business English".
+		$paths = array();
+		foreach ( $cats as $cat ) {
+			$names = array( (string) $cat->name );
+			$slugs = array( (string) $cat->slug );
+			foreach ( get_ancestors( (int) $cat->term_id, 'category', 'taxonomy' ) as $ancestor_id ) {
+				$ancestor = get_term( (int) $ancestor_id, 'category' );
+				if ( $ancestor && ! is_wp_error( $ancestor ) ) {
+					array_unshift( $names, (string) $ancestor->name );
+					array_unshift( $slugs, (string) $ancestor->slug );
+				}
 			}
+			$paths[] = implode( '>', $names );
+			$paths[] = implode( '>', $slugs );
 		}
-		return TBTPL_Import_Format::domain_for( (string) $term->slug, (string) $term->name );
+		return TBTPL_Import_Format::domain_from_paths( $paths );
 	}
 
 	/**
